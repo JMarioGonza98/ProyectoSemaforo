@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador de Semáforo – Intersección de 4 Caminos Dobles</title>
+  <style>
+    :root{
+      --road:#2f2f2f;
+      --lane:#5a5a5a;
+      --bg:#0e1320;
+      --panel:#111827;
+      --panel-ink:#e5e7eb;
+      --accent:#60a5fa;
+      --muted:#9ca3af;
+      --green:#22c55e;
+      --yellow:#eab308;
+      --red:#ef4444;
+    }
+
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Inter,Arial,sans-serif;background:linear-gradient(180deg,#0b1020,#0a0f1a 30%, #0d1117);color:#e5e7eb}
+
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:16px 20px;position:sticky;top:0;background:rgba(13,17,23,.7);backdrop-filter:saturate(150%) blur(8px);border-bottom:1px solid #1f2937}
+    header h1{margin:0;font-size:18px;font-weight:700;letter-spacing:.2px}
+    .status-badge{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid #374151;border-radius:999px;font-size:12px;color:#cbd5e1}
+    .dot{width:8px;height:8px;border-radius:999px;background:#9ca3af;box-shadow:0 0 0 2px rgba(255,255,255,.05) inset}
+
+    .container{display:grid;grid-template-columns:340px 1fr;gap:20px;max-width:1200px;margin:18px auto;padding:0 20px 24px}
+
+    /* Control panel */
+    .panel{background:var(--panel);border:1px solid #1f2937;border-radius:16px;padding:16px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+    .panel h2{margin:0 0 10px 0;font-size:16px}
+    .row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;margin:10px 0}
+    .row label{font-size:13px;color:#cbd5e1}
+    .row input[type="number"]{width:88px;background:#0b1220;border:1px solid #334155;border-radius:10px;padding:8px 10px;color:#e5e7eb}
+    .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    button{appearance:none;background:#111827;border:1px solid #334155;color:#e5e7eb;padding:10px 12px;border-radius:12px;cursor:pointer;font-weight:600}
+    button.primary{background:linear-gradient(180deg,#2563eb,#1d4ed8);border-color:#1e40af}
+    button.secondary{background:#0b1220}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    .meta{margin-top:12px;font-size:12px;color:#9ca3af}
+    .meta strong{color:#e5e7eb}
+
+    .legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+    .tag{display:inline-flex;align-items:center;gap:6px;border:1px solid #334155;border-radius:999px;padding:6px 10px;font-size:12px;color:#cbd5e1}
+    .swatch{width:10px;height:10px;border-radius:2px}
+
+    /* Intersection */
+    .stage-wrap{position:relative}
+    .stage{position:relative;aspect-ratio:1/1;width:100%;min-height:520px;background:#0b0f16;border:1px solid #1f2937;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+
+    /* Roads */
+    .road{position:absolute;background:var(--road)}
+    .road.vert{left:50%;transform:translateX(-50%);top:0;bottom:0;width:44%}
+    .road.hori{top:50%;transform:translateY(-50%);left:0;right:0;height:44%}
+
+    /* Lanes (simple lane markings) */
+    .lane-divider{position:absolute;background:var(--lane);opacity:.75}
+    .lane.vert.left{left:calc(50% - 5.5%);top:0;bottom:0;width:3%}
+    .lane.vert.right{left:calc(50% + 2.5%);top:0;bottom:0;width:3%}
+    .lane.hori.top{top:calc(50% - 5.5%);left:0;right:0;height:3%}
+    .lane.hori.bottom{top:calc(50% + 2.5%);left:0;right:0;height:3%}
+
+    /* Traffic light units */
+    .signal{position:absolute;width:66px;height:170px;background:#0b1220;border:1px solid #334155;border-radius:14px;padding:10px;display:grid;grid-template-rows:repeat(3,1fr);gap:8px;box-shadow:0 10px 20px rgba(0,0,0,.45)}
+    .light{border-radius:999px;filter:brightness(.6) saturate(.9);background:#0a0f1a;border:1px solid #1f2937;box-shadow:inset 0 0 8px rgba(0,0,0,.8)}
+    .light.red.active{background:radial-gradient(circle at 50% 30%, #ffb4b4, var(--red));filter:brightness(1) saturate(1.2);box-shadow:0 0 22px rgba(239,68,68,.6), inset 0 0 18px rgba(0,0,0,.6)}
+    .light.yellow.active{background:radial-gradient(circle at 50% 30%, #ffe8a3, var(--yellow));filter:brightness(1) saturate(1.2);box-shadow:0 0 22px rgba(234,179,8,.6), inset 0 0 18px rgba(0,0,0,.6)}
+    .light.green.active{background:radial-gradient(circle at 50% 30%, #b7f7ce, var(--green));filter:brightness(1) saturate(1.2);box-shadow:0 0 22px rgba(34,197,94,.6), inset 0 0 18px rgba(0,0,0,.6)}
+
+    /* Position signals near corners */
+    .signal.N{top:16px;left:50%;transform:translateX(-50%)}
+    .signal.S{bottom:16px;left:50%;transform:translateX(-50%)}
+    .signal.E{right:16px;top:50%;transform:translateY(-50%)}
+    .signal.W{left:16px;top:50%;transform:translateY(-50%)}
+
+    .label{position:absolute;background:rgba(17,24,39,.8);border:1px solid #334155;border-radius:8px;padding:4px 8px;font-size:12px;color:#cbd5e1}
+    .label.N{top:190px;left:50%;transform:translateX(-50%)}
+    .label.S{bottom:190px;left:50%;transform:translateX(-50%)}
+    .label.E{right:90px;top:50%;transform:translateY(-50%)}
+    .label.W{left:90px;top:50%;transform:translateY(-50%)}
+
+    /* HUD */
+    .hud{position:absolute;left:12px;top:12px;display:flex;gap:10px;flex-wrap:wrap}
+    .chip{background:rgba(17,24,39,.8);border:1px solid #334155;border-radius:999px;padding:8px 12px;font-size:12px}
+    .chip strong{color:#fff}
+
+    .readme{margin-top:16px;border-top:1px dashed #334155;padding-top:12px}
+    details{background:#0b1220;border:1px solid #1f2937;border-radius:12px}
+    details summary{cursor:pointer;padding:10px 12px;color:#cbd5e1;font-weight:600;list-style:none}
+    details > div{padding:12px 16px;color:#cbd5e1;font-size:14px}
+    code,kbd{background:#0b1220;border:1px solid #334155;border-radius:6px;padding:2px 6px}
+    kbd{font-weight:700}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Simulador de Semáforo – Intersección de 4 Caminos Dobles</h1>
+    <div class="status-badge"><span class="dot" id="dot"></span><span id="estadoTexto">Detenido</span></div>
+  </header>
+
+  <div class="container">
+    <section class="panel" aria-label="Panel de control">
+      <h2>Controles</h2>
+      <div class="row">
+        <label for="green">Verde (s)</label>
+        <input id="green" type="number" min="3" max="120" step="1" value="8">
+      </div>
+      <div class="row">
+        <label for="yellow">Amarillo (s)</label>
+        <input id="yellow" type="number" min="2" max="15" step="1" value="3">
+      </div>
+      <div class="row">
+        <label for="allred">Todo en rojo de despeje (s)</label>
+        <input id="allred" type="number" min="0" max="10" step="1" value="1">
+      </div>
+
+      <div class="btns">
+        <button id="btnStart" class="primary">Iniciar (Espacio)</button>
+        <button id="btnStop" class="secondary" disabled>Detener</button>
+        <button id="btnReset" class="secondary">Reiniciar</button>
+      </div>
+
+      <div class="legend">
+        <span class="tag"><span class="swatch" style="background:var(--green)"></span> Verde = Paso</span>
+        <span class="tag"><span class="swatch" style="background:var(--yellow)"></span> Amarillo = Precaución</span>
+        <span class="tag"><span class="swatch" style="background:var(--red)"></span> Rojo = Alto</span>
+      </div>
+
+      <div class="meta">
+        Ciclos completados: <strong id="ciclos">0</strong><br>
+        Paso activo: <strong id="paso">N/A</strong>
+      </div>
+
+      <div class="readme">
+        <details open>
+          <summary>README.md (Descripción e instrucciones)</summary>
+          <div>
+            <p><strong>Descripción:</strong> Esta aplicación web simula el control de semáforos en una intersección de cuatro caminos dobles (N-S y E-O). Los pares opuestos se habilitan de forma alternada (Norte↔Sur y Este↔Oeste), respetando tiempos de <em>verde</em>, <em>amarillo</em> y un <em>todo en rojo</em> de despeje para evitar colisiones.</p>
+            <p><strong>Tecnologías:</strong> HTML5, CSS3, JavaScript (sin dependencias).</p>
+            <p><strong>Uso:</strong> Ajuste duraciones, haga clic en <em>Iniciar</em> o presione <kbd>Espacio</kbd> para iniciar/detener. El panel muestra el paso activo y el contador de ciclos.</p>
+            <p><strong>Lógica:</strong> Maquina de estados: <code>NS_GREEN → NS_YELLOW → ALL_RED_NS2EW → EW_GREEN → EW_YELLOW → ALL_RED_EW2NS → (repite)</code>. No existen estados simultáneos en verde.</p>
+            <p><strong>Captura:</strong> Use la captura del navegador con el sistema en marcha para añadir una imagen al repositorio.</p>
+            <p><strong>Estructura sugerida:</strong> Puede mantener este archivo como <code>index.html</code> y crear un <code>README.md</code> copiando este bloque.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="stage-wrap">
+      <div class="stage" aria-label="Intersección simulada">
+        <!-- HUD -->
+        <div class="hud">
+          <div class="chip">Estado: <strong id="hudEstado">Detenido</strong></div>
+          <div class="chip">Tiempo de estado: <strong id="hudTiempo">0</strong>s</div>
+        </div>
+
+        <!-- Roads -->
+        <div class="road vert"></div>
+        <div class="road hori"></div>
+        <!-- simple lane hints -->
+        <div class="lane lane-divider vert left"></div>
+        <div class="lane lane-divider vert right"></div>
+        <div class="lane lane-divider hori top"></div>
+        <div class="lane lane-divider hori bottom"></div>
+
+        <!-- Signals -->
+        <div class="signal N" data-dir="N">
+          <div class="light red"   data-light="red"></div>
+          <div class="light yellow" data-light="yellow"></div>
+          <div class="light green"  data-light="green"></div>
+        </div>
+        <span class="label N">Norte</span>
+
+        <div class="signal S" data-dir="S">
+          <div class="light red"   data-light="red"></div>
+          <div class="light yellow" data-light="yellow"></div>
+          <div class="light green"  data-light="green"></div>
+        </div>
+        <span class="label S">Sur</span>
+
+        <div class="signal E" data-dir="E">
+          <div class="light red"   data-light="red"></div>
+          <div class="light yellow" data-light="yellow"></div>
+          <div class="light green"  data-light="green"></div>
+        </div>
+        <span class="label E">Este</span>
+
+        <div class="signal W" data-dir="W">
+          <div class="light red"   data-light="red"></div>
+          <div class="light yellow" data-light="yellow"></div>
+          <div class="light green"  data-light="green"></div>
+        </div>
+        <span class="label W">Oeste</span>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // ==========================
+    // Simulador de Semáforos
+    // ==========================
+    const STATES = {
+      NS_GREEN: 'NS_GREEN',
+      NS_YELLOW: 'NS_YELLOW',
+      ALL_RED_NS2EW: 'ALL_RED_NS2EW',
+      EW_GREEN: 'EW_GREEN',
+      EW_YELLOW: 'EW_YELLOW',
+      ALL_RED_EW2NS: 'ALL_RED_EW2NS'
+    };
+
+    // Elementos UI
+    const $ = (sel, ctx=document) => ctx.querySelector(sel);
+    const $$ = (sel, ctx=document) => Array.from(ctx.querySelectorAll(sel));
+    const dot = $('#dot');
+    const estadoTexto = $('#estadoTexto');
+    const hudEstado = $('#hudEstado');
+    const hudTiempo = $('#hudTiempo');
+    const ciclosEl = $('#ciclos');
+    const pasoEl = $('#paso');
+
+    const inputGreen = $('#green');
+    const inputYellow = $('#yellow');
+    const inputAllRed = $('#allred');
+
+    const btnStart = $('#btnStart');
+    const btnStop = $('#btnStop');
+    const btnReset = $('#btnReset');
+
+    const signals = {
+      N: $('.signal.N'),
+      S: $('.signal.S'),
+      E: $('.signal.E'),
+      W: $('.signal.W')
+    };
+
+    // Estado de simulación
+    let running = false;
+    let tickTimer = null; // setInterval handle
+    let tick = 0;         // segundos dentro del estado actual
+    let state = STATES.NS_GREEN;
+    let ciclos = 0;       // Un ciclo = NS y EW completados
+    let halfCycleDone = false;
+
+    // ==========================
+    // Funciones principales
+    // ==========================
+    function iniciarSemaforo(){
+      if(running) return;
+      running = true;
+      estadoTexto.textContent = 'En marcha';
+      hudEstado.textContent = nombreEstado(state);
+      dot.style.background = '#22c55e';
+      btnStart.disabled = true; btnStop.disabled = false;
+      aplicarEstado(state); // Asegura luces correctas al iniciar
+      tickTimer = setInterval(controlarInterseccion, 1000); // 1s
+    }
+
+    function detenerSemaforo(){
+      if(!running) return;
+      running = false;
+      clearInterval(tickTimer);
+      tickTimer = null;
+      estadoTexto.textContent = 'Detenido';
+      hudEstado.textContent = 'Detenido';
+      dot.style.background = '#9ca3af';
+      btnStart.disabled = false; btnStop.disabled = true;
+    }
+
+    function reiniciar(){
+      detenerSemaforo();
+      tick = 0;
+      ciclos = 0; halfCycleDone = false;
+      ciclosEl.textContent = '0';
+      state = STATES.NS_GREEN;
+      hudTiempo.textContent = '0';
+      pasoEl.textContent = 'N/A';
+      aplicarEstado(state);
+    }
+
+    function controlarInterseccion(){
+      tick++;
+      hudTiempo.textContent = String(tick);
+      hudEstado.textContent = nombreEstado(state);
+
+      const G = clampInt(inputGreen.value, 3, 120);
+      const Y = clampInt(inputYellow.value, 2, 15);
+      const AR = clampInt(inputAllRed.value, 0, 10);
+
+      switch(state){
+        case STATES.NS_GREEN:
+          if(tick === 1) pasoEl.textContent = 'Norte-Sur';
+          if(tick >= G) cambiarEstado(STATES.NS_YELLOW);
+          break;
+        case STATES.NS_YELLOW:
+          if(tick >= Y) cambiarEstado(STATES.ALL_RED_NS2EW);
+          break;
+        case STATES.ALL_RED_NS2EW:
+          if(tick >= AR) { halfCycleDone = true; cambiarEstado(STATES.EW_GREEN); }
+          break;
+        case STATES.EW_GREEN:
+          if(tick === 1) pasoEl.textContent = 'Este-Oeste';
+          if(tick >= G) cambiarEstado(STATES.EW_YELLOW);
+          break;
+        case STATES.EW_YELLOW:
+          if(tick >= Y) cambiarEstado(STATES.ALL_RED_EW2NS);
+          break;
+        case STATES.ALL_RED_EW2NS:
+          if(tick >= AR){
+            if(halfCycleDone){
+              ciclos++; ciclosEl.textContent = String(ciclos);
+              halfCycleDone = false;
+            }
+            cambiarEstado(STATES.NS_GREEN);
+          }
+          break;
+      }
+    }
+
+    function cambiarEstado(nuevo){
+      state = nuevo;
+      tick = 0; // reinicia contador del estado
+      aplicarEstado(state);
+      hudEstado.textContent = nombreEstado(state);
+      hudTiempo.textContent = '0';
+    }
+
+    function aplicarEstado(st){
+      // Limpia todas las luces
+      $$('.light').forEach(l=> l.classList.remove('active'));
+      // Todos rojos por defecto
+      Object.values(signals).forEach(sig => sig.querySelector('[data-light="red"]').classList.add('active'));
+
+      const set = (dirs, color) => dirs.forEach(d => signals[d].querySelector(`[data-light="${color}"]`).classList.add('active'));
+      const clr = (dirs, color) => dirs.forEach(d => signals[d].querySelector(`[data-light="${color}"]`).classList.remove('active'));
+
+      switch(st){
+        case STATES.NS_GREEN:
+          // N y S en verde; E y W en rojo
+          clr(['N','S'], 'red');
+          set(['N','S'], 'green');
+          break;
+        case STATES.NS_YELLOW:
+          clr(['N','S'], 'red');
+          set(['N','S'], 'yellow');
+          break;
+        case STATES.ALL_RED_NS2EW:
+          // todos rojos (ya están)
+          break;
+        case STATES.EW_GREEN:
+          clr(['E','W'], 'red');
+          set(['E','W'], 'green');
+          break;
+        case STATES.EW_YELLOW:
+          clr(['E','W'], 'red');
+          set(['E','W'], 'yellow');
+          break;
+        case STATES.ALL_RED_EW2NS:
+          // todos rojos (ya están)
+          break;
+      }
+    }
+
+    // ==========================
+    // Utilidades
+    // ==========================
+    function nombreEstado(st){
+      switch(st){
+        case STATES.NS_GREEN: return 'NS – Verde';
+        case STATES.NS_YELLOW: return 'NS – Amarillo';
+        case STATES.ALL_RED_NS2EW: return 'Todo Rojo (NS→EO)';
+        case STATES.EW_GREEN: return 'EO – Verde';
+        case STATES.EW_YELLOW: return 'EO – Amarillo';
+        case STATES.ALL_RED_EW2NS: return 'Todo Rojo (EO→NS)';
+        default: return st;
+      }
+    }
+
+    function clampInt(v, min, max){
+      const n = Math.floor(Number(v)||0);
+      return Math.min(max, Math.max(min, n));
+    }
+
+    // ==========================
+    // Eventos
+    // ==========================
+    btnStart.addEventListener('click', iniciarSemaforo);
+    btnStop.addEventListener('click', detenerSemaforo);
+    btnReset.addEventListener('click', reiniciar);
+
+    // Tecla espacio = toggle start/stop
+    window.addEventListener('keydown', (e)=>{
+      if(e.code === 'Space'){
+        e.preventDefault();
+        running ? detenerSemaforo() : iniciarSemaforo();
+      }
+    });
+
+    // Pintar estado inicial (todo rojo)
+    aplicarEstado(state);
+  </script>
+</body>
+</html>
